@@ -1,1 +1,37 @@
-
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack project
+        run: |
+          test -f project.zip
+          unzip -q project.zip -d proj
+      - name: Download OCR data
+        run: |
+          mkdir -p proj/app/src/main/assets/tessdata
+          for L in ara eng; do
+            curl -fL -o proj/app/src/main/assets/tessdata/$L.traineddata https://github.com/tesseract-ocr/tessdata_best/raw/4.1.0/$L.traineddata || curl -fL -o proj/app/src/main/assets/tessdata/$L.traineddata https://github.com/tesseract-ocr/tessdata_best/raw/main/$L.traineddata
+          done
+          ls -la proj/app/src/main/assets/tessdata
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build
+        run: gradle -p proj assembleDebug --no-daemon --stacktrace
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp proj/app/build/outputs/apk/debug/app-debug.apk pdf-reader.apk
+          gh release create "build-${{ github.run_number }}" pdf-reader.apk --title "Build ${{ github.run_number }}" --notes "PDF Voice Reader"
